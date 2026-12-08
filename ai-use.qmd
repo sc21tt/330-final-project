@@ -142,4 +142,8 @@ for in the different plots and models.
 
 ## Other AI use, if any
 
-We used ChatGPT to publish the repository for GitHub
+We used ChatGPT to publish the repository for GitHub and to clarify coding mistakes
+
+We used Gemini to clarify coding mistakes and to fulfill the AI use for the extension
+https://share.google/aimode/5gPNIfwMwm4wfEJ5g
+
