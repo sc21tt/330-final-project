@@ -2865,7 +2865,7 @@ font-size: 0.88rem;
 </header>
 
 
-<p><strong>Narrative word count:</strong> 990</p>
+<p><strong>Narrative word count:</strong> 970</p>
 <section id="the-question" class="level2">
 <h2 class="anchored" data-anchor-id="the-question">The question</h2>
 <p>Social media is used by people of all ages in many parts of the world, which makes it important to understand how its use may be associated with mental health. Our project seeks to answer the question, is there a relationship between mental health and several factors, including age, gender, country, profession, daily social media usage, primary platform, notification frequence, and sleep disruption?</p>
@@ -2878,6 +2878,7 @@ y_i &amp;= \beta_0 + \beta_1 \text{age}_i + \beta_2 \text{gender}_i + \beta_3 \t
 &amp;\quad + \beta_5 \text{usage}_i + \beta_6 \text{platform}_i + \beta_7 \text{notifications}_i + \beta_8 \text{sleep\_disruption}_i + \epsilon_i \\
 \epsilon &amp;\sim \mathcal{N}(0, \sigma^2)
 \end{aligned}\]</span></p>
+<p><em>To note, all predictors except for age and usage have multiple categorical levels that we did not include in the model to keep it simple (and avoid having to write out a model 36 predictors long).</em></p>
 <p>To justify the predictors we chose for our simple course-based baseline regression model, we looked at all the predictors provided in the dataset and chose any predictors we personally felt might affect our mental health. The baseline model is large because we wanted to include any predictor we felt might have an influence on mental health, and then we decided that the model could be narrowed down as we do more analysis on this base model.</p>
 <div class="cell">
 <details class="code-fold">
@@ -2962,7 +2963,9 @@ F-statistic: 0.7614 on 36 and 1963 DF,  p-value: 0.846</code></pre>
 </section>
 <section id="a-new-direction-with-ai" class="level2">
 <h2 class="anchored" data-anchor-id="a-new-direction-with-ai">A new direction with AI</h2>
-<p>The Need Revealed by Preliminary Course-Based Work: Our preliminary course-based OLS regression (lm()) treated self_reported_mental_health_score as an unbounded continuous variable with normally distributed errors, yielding virtually no explanatory power (R2=0.0138, Adjusted R2=-0.0043, F36,1963=0.7614, p=0.846). Furthermore, residual diagnostics revealed that an unbounded linear model ignores the discrete, bounded nature of a 1-to-10 survey rating and assumes equal psychological spacing between every consecutive point on the scale. The Extension Implemented with AI Support With AI support, we extended our modeling framework to an untaught comparator better suited to Likert-style survey outcomes: a Cumulative Link Model (CLM) with a logit link (proportional odds logistic regression), fit via the ordinal package in R (ordinal::clm()): ((P(Y_{i}j))=<em>{j}-</em>{i}^{},j=1,,9) Instead of predicting a continuous average score, this model estimates the cumulative log-odds of a user reporting a mental health score at or below threshold j while respecting the exact boundaries and ordering of the 1–10 scale. This directly strengthens our research question by ensuring that any null or significant findings are not artifacts of a misspecified continuous likelihood.</p>
+<p>The Need Revealed by Preliminary Course-Based Work: Our preliminary course-based OLS regression (lm()) treated self_reported_mental_health_score as an unbounded continuous variable with normally distributed errors, yielding virtually no explanatory power (R2=0.0138, Adjusted R2=-0.0043, F36,1963=0.7614, p=0.846). Furthermore, residual diagnostics revealed that an unbounded linear model ignores the discrete, bounded nature of a 1-to-10 survey rating and assumes equal psychological spacing between every consecutive point on the scale.</p>
+<p>With AI support, we extended our modeling framework to an untaught comparator better suited to Likert-style survey outcomes: a Cumulative Link Model (CLM) with a logit link (proportional odds logistic regression), fit via the ordinal package in R.</p>
+<p>Instead of predicting a continuous average score, this model estimates the cumulative log-odds of a user reporting a mental health score at or below threshold j while respecting the exact boundaries and ordering of the 1–10 scale. This directly strengthens our research question by ensuring that any null or significant findings are not artifacts of a misspecified continuous likelihood.</p>
 <div class="cell">
 <details class="code-fold">
 <summary>Show code</summary>
@@ -3190,38 +3193,65 @@ base_clm      123 17090.891</code></pre>
 <span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">330</span>)</span>
 <span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a>new_social <span class="ot">&lt;-</span> social_media <span class="sc">%&gt;%</span></span>
-<span id="cb14-5"><a href="#cb14-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(<span class="sc">-</span>mental_health_ord) <span class="sc">%&gt;%</span></span>
-<span id="cb14-6"><a href="#cb14-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="fu">across</span>(<span class="fu">where</span>(is.character), factor))</span>
+<span id="cb14-5"><a href="#cb14-5" aria-hidden="true" tabindex="-1"></a> <span class="fu">select</span>(<span class="sc">-</span>mental_health_ord) <span class="sc">%&gt;%</span></span>
+<span id="cb14-6"><a href="#cb14-6" aria-hidden="true" tabindex="-1"></a> <span class="fu">mutate</span>(<span class="fu">across</span>(<span class="fu">where</span>(is.character), factor))</span>
 <span id="cb14-7"><a href="#cb14-7" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-8"><a href="#cb14-8" aria-hidden="true" tabindex="-1"></a>all_mod <span class="ot">&lt;-</span> <span class="fu">lm</span>(mental_health <span class="sc">~</span> ., <span class="at">data =</span> new_social)</span>
-<span id="cb14-9"><a href="#cb14-9" aria-hidden="true" tabindex="-1"></a>folds <span class="ot">&lt;-</span> <span class="fu">vfold_cv</span>(new_social, <span class="at">v =</span> <span class="dv">5</span>, <span class="at">repeats =</span> <span class="dv">20</span>)</span>
-<span id="cb14-10"><a href="#cb14-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-11"><a href="#cb14-11" aria-hidden="true" tabindex="-1"></a>fit_and_score <span class="ot">&lt;-</span> <span class="cf">function</span>(split, formula_obj) {</span>
-<span id="cb14-12"><a href="#cb14-12" aria-hidden="true" tabindex="-1"></a>  train_sm <span class="ot">&lt;-</span> <span class="fu">analysis</span>(split)</span>
-<span id="cb14-13"><a href="#cb14-13" aria-hidden="true" tabindex="-1"></a>  test_sm <span class="ot">&lt;-</span> <span class="fu">assessment</span>(split)</span>
-<span id="cb14-14"><a href="#cb14-14" aria-hidden="true" tabindex="-1"></a>  fit <span class="ot">&lt;-</span> <span class="fu">lm</span>(formula_obj, <span class="at">data =</span> train_sm)</span>
-<span id="cb14-15"><a href="#cb14-15" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-16"><a href="#cb14-16" aria-hidden="true" tabindex="-1"></a>  test_sm <span class="sc">%&gt;%</span></span>
-<span id="cb14-17"><a href="#cb14-17" aria-hidden="true" tabindex="-1"></a>    <span class="fu">mutate</span>(<span class="at">.pred =</span> <span class="fu">predict</span>(fit, <span class="at">newdata =</span> test_sm)) <span class="sc">%&gt;%</span></span>
-<span id="cb14-18"><a href="#cb14-18" aria-hidden="true" tabindex="-1"></a>    <span class="fu">rmse</span>(<span class="at">truth =</span> mental_health, <span class="at">estimate =</span> .pred) <span class="sc">%&gt;%</span></span>
-<span id="cb14-19"><a href="#cb14-19" aria-hidden="true" tabindex="-1"></a>    <span class="fu">pull</span>(.estimate)</span>
-<span id="cb14-20"><a href="#cb14-20" aria-hidden="true" tabindex="-1"></a>}</span>
-<span id="cb14-21"><a href="#cb14-21" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-22"><a href="#cb14-22" aria-hidden="true" tabindex="-1"></a>cv_results <span class="ot">&lt;-</span> folds <span class="sc">%&gt;%</span></span>
-<span id="cb14-23"><a href="#cb14-23" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">rmse_all =</span> <span class="fu">map_dbl</span>(splits, fit_and_score, <span class="at">formula_obj =</span> <span class="fu">formula</span>(all_mod))) <span class="sc">%&gt;%</span></span>
-<span id="cb14-24"><a href="#cb14-24" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(rmse_all) <span class="sc">%&gt;%</span></span>
-<span id="cb14-25"><a href="#cb14-25" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pivot_longer</span>(<span class="fu">everything</span>(), <span class="at">names_to =</span> <span class="st">&quot;model&quot;</span>, <span class="at">values_to =</span> <span class="st">&quot;rmse&quot;</span>)</span>
-<span id="cb14-26"><a href="#cb14-26" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-27"><a href="#cb14-27" aria-hidden="true" tabindex="-1"></a>summary <span class="ot">&lt;-</span> cv_results <span class="sc">%&gt;%</span></span>
-<span id="cb14-28"><a href="#cb14-28" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(model) <span class="sc">%&gt;%</span></span>
-<span id="cb14-29"><a href="#cb14-29" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarize</span>(</span>
-<span id="cb14-30"><a href="#cb14-30" aria-hidden="true" tabindex="-1"></a>    <span class="at">mean_rmse =</span> <span class="fu">mean</span>(rmse),</span>
-<span id="cb14-31"><a href="#cb14-31" aria-hidden="true" tabindex="-1"></a>    <span class="at">sd_rmse   =</span> <span class="fu">sd</span>(rmse),</span>
-<span id="cb14-32"><a href="#cb14-32" aria-hidden="true" tabindex="-1"></a>    <span class="at">.groups   =</span> <span class="st">&quot;drop&quot;</span></span>
-<span id="cb14-33"><a href="#cb14-33" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">%&gt;%</span></span>
-<span id="cb14-34"><a href="#cb14-34" aria-hidden="true" tabindex="-1"></a>  <span class="fu">arrange</span>(mean_rmse)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb14-8"><a href="#cb14-8" aria-hidden="true" tabindex="-1"></a>folds <span class="ot">&lt;-</span> <span class="fu">vfold_cv</span>(new_social, <span class="at">v =</span> <span class="dv">5</span>, <span class="at">repeats =</span> <span class="dv">20</span>)</span>
+<span id="cb14-9"><a href="#cb14-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-10"><a href="#cb14-10" aria-hidden="true" tabindex="-1"></a>models <span class="ot">&lt;-</span> <span class="fu">list</span>(</span>
+<span id="cb14-11"><a href="#cb14-11" aria-hidden="true" tabindex="-1"></a> <span class="at">baseline_mean =</span> mental_health <span class="sc">~</span> <span class="dv">1</span>,</span>
+<span id="cb14-12"><a href="#cb14-12" aria-hidden="true" tabindex="-1"></a> <span class="at">rmse_all      =</span> mental_health <span class="sc">~</span> .</span>
+<span id="cb14-13"><a href="#cb14-13" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb14-14"><a href="#cb14-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-15"><a href="#cb14-15" aria-hidden="true" tabindex="-1"></a>fit_and_score <span class="ot">&lt;-</span> <span class="cf">function</span>(split, formula_obj) {</span>
+<span id="cb14-16"><a href="#cb14-16" aria-hidden="true" tabindex="-1"></a> train_sm <span class="ot">&lt;-</span> <span class="fu">analysis</span>(split)</span>
+<span id="cb14-17"><a href="#cb14-17" aria-hidden="true" tabindex="-1"></a> test_sm  <span class="ot">&lt;-</span> <span class="fu">assessment</span>(split)</span>
+<span id="cb14-18"><a href="#cb14-18" aria-hidden="true" tabindex="-1"></a> fit      <span class="ot">&lt;-</span> <span class="fu">lm</span>(formula_obj, <span class="at">data =</span> train_sm)</span>
+<span id="cb14-19"><a href="#cb14-19" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-20"><a href="#cb14-20" aria-hidden="true" tabindex="-1"></a> test_sm <span class="sc">%&gt;%</span></span>
+<span id="cb14-21"><a href="#cb14-21" aria-hidden="true" tabindex="-1"></a>   <span class="fu">mutate</span>(<span class="at">.pred =</span> <span class="fu">predict</span>(fit, <span class="at">newdata =</span> test_sm)) <span class="sc">%&gt;%</span></span>
+<span id="cb14-22"><a href="#cb14-22" aria-hidden="true" tabindex="-1"></a>   <span class="fu">rmse</span>(<span class="at">truth =</span> mental_health, <span class="at">estimate =</span> .pred) <span class="sc">%&gt;%</span></span>
+<span id="cb14-23"><a href="#cb14-23" aria-hidden="true" tabindex="-1"></a>   <span class="fu">pull</span>(.estimate)</span>
+<span id="cb14-24"><a href="#cb14-24" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb14-25"><a href="#cb14-25" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-26"><a href="#cb14-26" aria-hidden="true" tabindex="-1"></a>cv_results <span class="ot">&lt;-</span> <span class="fu">imap_dfr</span>(models, <span class="cf">function</span>(form, mod_name) {</span>
+<span id="cb14-27"><a href="#cb14-27" aria-hidden="true" tabindex="-1"></a> folds <span class="sc">%&gt;%</span></span>
+<span id="cb14-28"><a href="#cb14-28" aria-hidden="true" tabindex="-1"></a>   <span class="fu">transmute</span>(</span>
+<span id="cb14-29"><a href="#cb14-29" aria-hidden="true" tabindex="-1"></a>     id,</span>
+<span id="cb14-30"><a href="#cb14-30" aria-hidden="true" tabindex="-1"></a>     id2,</span>
+<span id="cb14-31"><a href="#cb14-31" aria-hidden="true" tabindex="-1"></a>     <span class="at">model =</span> mod_name,</span>
+<span id="cb14-32"><a href="#cb14-32" aria-hidden="true" tabindex="-1"></a>     <span class="at">rmse =</span> <span class="fu">map_dbl</span>(splits, fit_and_score, <span class="at">formula_obj =</span> form)</span>
+<span id="cb14-33"><a href="#cb14-33" aria-hidden="true" tabindex="-1"></a>   )</span>
+<span id="cb14-34"><a href="#cb14-34" aria-hidden="true" tabindex="-1"></a>})</span>
+<span id="cb14-35"><a href="#cb14-35" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-36"><a href="#cb14-36" aria-hidden="true" tabindex="-1"></a>summary <span class="ot">&lt;-</span> cv_results <span class="sc">%&gt;%</span></span>
+<span id="cb14-37"><a href="#cb14-37" aria-hidden="true" tabindex="-1"></a> <span class="fu">group_by</span>(model) <span class="sc">%&gt;%</span></span>
+<span id="cb14-38"><a href="#cb14-38" aria-hidden="true" tabindex="-1"></a> <span class="fu">summarize</span>(</span>
+<span id="cb14-39"><a href="#cb14-39" aria-hidden="true" tabindex="-1"></a>   <span class="at">mean_rmse =</span> <span class="fu">mean</span>(rmse),</span>
+<span id="cb14-40"><a href="#cb14-40" aria-hidden="true" tabindex="-1"></a>   <span class="at">sd_rmse   =</span> <span class="fu">sd</span>(rmse),</span>
+<span id="cb14-41"><a href="#cb14-41" aria-hidden="true" tabindex="-1"></a>   <span class="at">min_rmse  =</span> <span class="fu">min</span>(rmse),</span>
+<span id="cb14-42"><a href="#cb14-42" aria-hidden="true" tabindex="-1"></a>   <span class="at">max_rmse  =</span> <span class="fu">max</span>(rmse),</span>
+<span id="cb14-43"><a href="#cb14-43" aria-hidden="true" tabindex="-1"></a>   <span class="at">.groups   =</span> <span class="st">&quot;drop&quot;</span></span>
+<span id="cb14-44"><a href="#cb14-44" aria-hidden="true" tabindex="-1"></a> ) <span class="sc">%&gt;%</span></span>
+<span id="cb14-45"><a href="#cb14-45" aria-hidden="true" tabindex="-1"></a> <span class="fu">arrange</span>(mean_rmse) <span class="sc">%&gt;%</span></span>
+<span id="cb14-46"><a href="#cb14-46" aria-hidden="true" tabindex="-1"></a> <span class="fu">mutate</span>(</span>
+<span id="cb14-47"><a href="#cb14-47" aria-hidden="true" tabindex="-1"></a>   <span class="at">diff_from_best     =</span> mean_rmse <span class="sc">-</span> <span class="fu">first</span>(mean_rmse),</span>
+<span id="cb14-48"><a href="#cb14-48" aria-hidden="true" tabindex="-1"></a>   <span class="at">pct_diff_from_best =</span> <span class="dv">100</span> <span class="sc">*</span> diff_from_best <span class="sc">/</span> <span class="fu">first</span>(mean_rmse),</span>
+<span id="cb14-49"><a href="#cb14-49" aria-hidden="true" tabindex="-1"></a>   <span class="at">noise_ratio        =</span> diff_from_best <span class="sc">/</span> <span class="fu">sqrt</span>((sd_rmse<span class="sc">^</span><span class="dv">2</span> <span class="sc">+</span> <span class="fu">first</span>(sd_rmse)<span class="sc">^</span><span class="dv">2</span>) <span class="sc">/</span> <span class="dv">2</span>)</span>
+<span id="cb14-50"><a href="#cb14-50" aria-hidden="true" tabindex="-1"></a> )</span>
+<span id="cb14-51"><a href="#cb14-51" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-52"><a href="#cb14-52" aria-hidden="true" tabindex="-1"></a>summary</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 2 × 8
+  model    mean_rmse sd_rmse min_rmse max_rmse diff_from_best pct_diff_from_best
+  &lt;chr&gt;        &lt;dbl&gt;   &lt;dbl&gt;    &lt;dbl&gt;    &lt;dbl&gt;          &lt;dbl&gt;              &lt;dbl&gt;
+1 baselin…      1.75  0.0469     1.65     1.86         0                    0   
+2 rmse_all      1.77  0.0488     1.67     1.90         0.0243               1.39
+# ℹ 1 more variable: noise_ratio &lt;dbl&gt;</code></pre>
 </div>
+</div>
+<p>Cross-validation shows no meaningful gain for rmse-all(1.77) over baselilne_mean(1.75) a tiny 0.02-unit difference.</p>
 </section>
 <section id="is-there-a-significant-difference-between-the-full-and-reduced-models" class="level3">
 <h3 class="anchored" data-anchor-id="is-there-a-significant-difference-between-the-full-and-reduced-models">Is there a significant difference between the full and reduced models?</h3>
@@ -3229,17 +3259,17 @@ base_clm      123 17090.891</code></pre>
 <div class="cell">
 <details class="code-fold">
 <summary>Show code</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb15"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Analysis code for this part</span></span>
-<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a>reduced_mod <span class="ot">&lt;-</span> <span class="fu">lm</span>(mental_health <span class="sc">~</span> age <span class="sc">+</span> gender <span class="sc">+</span> country <span class="sc">+</span> profession <span class="sc">+</span> daily_usage_hours <span class="sc">+</span> </span>
-<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a>    primary_platform <span class="sc">+</span> notification_frequency <span class="sc">+</span> sleep_disruption, </span>
-<span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a>    <span class="at">data =</span> social_media)</span>
-<span id="cb15-5"><a href="#cb15-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb15-6"><a href="#cb15-6" aria-hidden="true" tabindex="-1"></a>full_mod <span class="ot">&lt;-</span> <span class="fu">lm</span>(mental_health <span class="sc">~</span> age <span class="sc">+</span> gender <span class="sc">+</span> country <span class="sc">+</span> profession <span class="sc">+</span> daily_usage_hours <span class="sc">+</span> </span>
-<span id="cb15-7"><a href="#cb15-7" aria-hidden="true" tabindex="-1"></a>    primary_platform <span class="sc">+</span> notification_frequency <span class="sc">+</span> sleep_disruption <span class="sc">+</span></span>
-<span id="cb15-8"><a href="#cb15-8" aria-hidden="true" tabindex="-1"></a>    daily_usage_hours<span class="sc">:</span>age <span class="sc">+</span> daily_usage_hours<span class="sc">:</span>gender <span class="sc">+</span> daily_usage_hours<span class="sc">:</span>sleep_disruption,</span>
-<span id="cb15-9"><a href="#cb15-9" aria-hidden="true" tabindex="-1"></a>    <span class="at">data =</span> social_media)</span>
-<span id="cb15-10"><a href="#cb15-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb15-11"><a href="#cb15-11" aria-hidden="true" tabindex="-1"></a><span class="fu">anova</span>(reduced_mod, full_mod)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Analysis code for this part</span></span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a>reduced_mod <span class="ot">&lt;-</span> <span class="fu">lm</span>(mental_health <span class="sc">~</span> age <span class="sc">+</span> gender <span class="sc">+</span> country <span class="sc">+</span> profession <span class="sc">+</span> daily_usage_hours <span class="sc">+</span> </span>
+<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a>    primary_platform <span class="sc">+</span> notification_frequency <span class="sc">+</span> sleep_disruption, </span>
+<span id="cb16-4"><a href="#cb16-4" aria-hidden="true" tabindex="-1"></a>    <span class="at">data =</span> social_media)</span>
+<span id="cb16-5"><a href="#cb16-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-6"><a href="#cb16-6" aria-hidden="true" tabindex="-1"></a>full_mod <span class="ot">&lt;-</span> <span class="fu">lm</span>(mental_health <span class="sc">~</span> age <span class="sc">+</span> gender <span class="sc">+</span> country <span class="sc">+</span> profession <span class="sc">+</span> daily_usage_hours <span class="sc">+</span> </span>
+<span id="cb16-7"><a href="#cb16-7" aria-hidden="true" tabindex="-1"></a>    primary_platform <span class="sc">+</span> notification_frequency <span class="sc">+</span> sleep_disruption <span class="sc">+</span></span>
+<span id="cb16-8"><a href="#cb16-8" aria-hidden="true" tabindex="-1"></a>    daily_usage_hours<span class="sc">:</span>age <span class="sc">+</span> daily_usage_hours<span class="sc">:</span>gender <span class="sc">+</span> daily_usage_hours<span class="sc">:</span>sleep_disruption,</span>
+<span id="cb16-9"><a href="#cb16-9" aria-hidden="true" tabindex="-1"></a>    <span class="at">data =</span> social_media)</span>
+<span id="cb16-10"><a href="#cb16-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-11"><a href="#cb16-11" aria-hidden="true" tabindex="-1"></a><span class="fu">anova</span>(reduced_mod, full_mod)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div class="cell-output cell-output-stdout">
 <pre><code>Analysis of Variance Table

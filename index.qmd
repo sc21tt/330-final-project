@@ -6,7 +6,7 @@ date: 11/4/26
 description: "There is kaggle link for our dataset, a respository link to our GitHub and an AI usage link."
 ---
 
-**Narrative word count:** 990
+**Narrative word count:** 970
 
 ## The question
 
@@ -23,6 +23,8 @@ y_i &= \beta_0 + \beta_1 \text{age}_i + \beta_2 \text{gender}_i + \beta_3 \text{
 \epsilon &\sim \mathcal{N}(0, \sigma^2)
 \end{aligned}$$
 
+
+*To note, all predictors except for age and usage have multiple categorical levels that we did not include in the model to keep it simple (and avoid having to write out a model 36 predictors long).* 
 
 To justify the predictors we chose for our simple course-based baseline regression model, we looked at all the predictors provided in the dataset and chose any predictors we personally felt might affect our mental health. The baseline model is large because we wanted to include any predictor we felt might have an influence on mental health, and then we decided that the model could be narrowed down as we do more analysis on this base model. 
 
@@ -53,9 +55,9 @@ A major limitation of this baseline model is over-parameterization and individua
 
 The Need Revealed by Preliminary Course-Based Work:
 Our preliminary course-based OLS regression (lm()) treated self_reported_mental_health_score as an unbounded continuous variable with normally distributed errors, yielding virtually no explanatory power (R2=0.0138, Adjusted R2=-0.0043, F36,1963=0.7614, p=0.846). Furthermore, residual diagnostics revealed that an unbounded linear model ignores the discrete, bounded nature of a 1-to-10 survey rating and assumes equal psychological spacing between every consecutive point on the scale.
-The Extension Implemented with AI Support
-With AI support, we extended our modeling framework to an untaught comparator better suited to Likert-style survey outcomes: a Cumulative Link Model (CLM) with a logit link (proportional odds logistic regression), fit via the ordinal package in R (ordinal::clm()):
-\(\text{logit}\big(P(Y_{i}\le j)\big)=\theta _{j}-\mathbf{x}_{i}^{\top }\mathbfit{\beta },\quad j=1,\dots ,9\)
+
+With AI support, we extended our modeling framework to an untaught comparator better suited to Likert-style survey outcomes: a Cumulative Link Model (CLM) with a logit link (proportional odds logistic regression), fit via the ordinal package in R.
+
 Instead of predicting a continuous average score, this model estimates the cumulative log-odds of a user reporting a mental health score at or below threshold j while respecting the exact boundaries and ordering of the 1–10 scale. This directly strengthens our research question by ensuring that any null or significant findings are not artifacts of a misspecified continuous likelihood.
 
 
@@ -115,38 +117,58 @@ We decided to use 5-fold cross-validation to test for differences in RMSE. Cross
 set.seed(330)
 
 new_social <- social_media %>%
-  select(-mental_health_ord) %>%
-  mutate(across(where(is.character), factor))
+ select(-mental_health_ord) %>%
+ mutate(across(where(is.character), factor))
 
-all_mod <- lm(mental_health ~ ., data = new_social)
 folds <- vfold_cv(new_social, v = 5, repeats = 20)
 
-fit_and_score <- function(split, formula_obj) {
-  train_sm <- analysis(split)
-  test_sm <- assessment(split)
-  fit <- lm(formula_obj, data = train_sm)
+models <- list(
+ baseline_mean = mental_health ~ 1,
+ rmse_all      = mental_health ~ .
+)
 
-  test_sm %>%
-    mutate(.pred = predict(fit, newdata = test_sm)) %>%
-    rmse(truth = mental_health, estimate = .pred) %>%
-    pull(.estimate)
+fit_and_score <- function(split, formula_obj) {
+ train_sm <- analysis(split)
+ test_sm  <- assessment(split)
+ fit      <- lm(formula_obj, data = train_sm)
+
+ test_sm %>%
+   mutate(.pred = predict(fit, newdata = test_sm)) %>%
+   rmse(truth = mental_health, estimate = .pred) %>%
+   pull(.estimate)
 }
 
-cv_results <- folds %>%
-  mutate(rmse_all = map_dbl(splits, fit_and_score, formula_obj = formula(all_mod))) %>%
-  select(rmse_all) %>%
-  pivot_longer(everything(), names_to = "model", values_to = "rmse")
+cv_results <- imap_dfr(models, function(form, mod_name) {
+ folds %>%
+   transmute(
+     id,
+     id2,
+     model = mod_name,
+     rmse = map_dbl(splits, fit_and_score, formula_obj = form)
+   )
+})
 
 summary <- cv_results %>%
-  group_by(model) %>%
-  summarize(
-    mean_rmse = mean(rmse),
-    sd_rmse   = sd(rmse),
-    .groups   = "drop"
-  ) %>%
-  arrange(mean_rmse)
+ group_by(model) %>%
+ summarize(
+   mean_rmse = mean(rmse),
+   sd_rmse   = sd(rmse),
+   min_rmse  = min(rmse),
+   max_rmse  = max(rmse),
+   .groups   = "drop"
+ ) %>%
+ arrange(mean_rmse) %>%
+ mutate(
+   diff_from_best     = mean_rmse - first(mean_rmse),
+   pct_diff_from_best = 100 * diff_from_best / first(mean_rmse),
+   noise_ratio        = diff_from_best / sqrt((sd_rmse^2 + first(sd_rmse)^2) / 2)
+ )
+
+summary
 
 ```
+
+Cross-validation shows no meaningful gain for rmse-all(1.77) over baselilne_mean(1.75) a tiny 0.02-unit difference.
 
 ### Is there a significant difference between the full and reduced models?
 
