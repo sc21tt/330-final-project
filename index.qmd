@@ -6,7 +6,7 @@ date: 11/4/26
 description: "There is kaggle link for our dataset, a respository link to our GitHub and an AI usage link."
 ---
 
-**Narrative word count:** 970
+**Narrative word count:** ~904
 
 ## The question
 
@@ -16,35 +16,53 @@ The data comes from a simulated dataset found on Kaggle, containing information 
 
 ## What the baseline shows
 
-Starting simple course-based baseline regression model:
-$$\begin{aligned}
+Starting simple course-based baseline regression model: $$\begin{aligned}
 y_i &= \beta_0 + \beta_1 \text{age}_i + \beta_2 \text{gender}_i + \beta_3 \text{country}_i + \beta_4 \text{profession}_i \\
 &\quad + \beta_5 \text{usage}_i + \beta_6 \text{platform}_i + \beta_7 \text{notifications}_i + \beta_8 \text{sleep\_disruption}_i + \epsilon_i \\
 \epsilon &\sim \mathcal{N}(0, \sigma^2)
 \end{aligned}$$
 
+*To note, all predictors except for age and usage have multiple categorical levels that we did not include in the model to keep it simple (and avoid having to write out a model 36 predictors long).*
 
-*To note, all predictors except for age and usage have multiple categorical levels that we did not include in the model to keep it simple (and avoid having to write out a model 36 predictors long).* 
-
-To justify the predictors we chose for our simple course-based baseline regression model, we looked at all the predictors provided in the dataset and chose any predictors we personally felt might affect our mental health. The baseline model is large because we wanted to include any predictor we felt might have an influence on mental health, and then we decided that the model could be narrowed down as we do more analysis on this base model. 
+To justify the predictors we chose for our simple course-based baseline regression model, we looked at all the predictors provided in the dataset and chose any predictors we personally felt might affect our mental health. The baseline model is large because we wanted to include any predictor we felt might have an influence on mental health, and then we decided that the model could be narrowed down as we do more analysis on this base model.
 
 ```{r}
 # Load packages and data, document preparation, and fit the baseline.
-library(tidyverse)
 library(car)
 library(ordinal)
 library(rsample)
 library(yardstick)
+library(tidyverse)
 
-social_media <- read.csv("social_media_user_behavior.csv") %>%
-select(self_reported_mental_health_score, sleep_disruption, notification_frequency, daily_usage_hours, primary_platform, profession, country, gender, age) %>%
-rename(mental_health = self_reported_mental_health_score)
+social_media <- read.csv("../social_media_user_behavior.csv") %>%
+  dplyr::select(self_reported_mental_health_score, sleep_disruption, notification_frequency, daily_usage_hours, primary_platform, profession, country, gender, age) %>%
+  rename(mental_health = self_reported_mental_health_score)
 fitted_social <- lm(mental_health ~ ., data = social_media)
 summary(fitted_social)
 ```
 
 ```{r}
-# Show a primary figure or table only if it helps answer the question.
+ggplot(social_media, aes(x = mental_health)) +
+  geom_histogram(
+    binwidth = 0.1,
+    boundary = 0.05,
+    fill = "cornflowerblue",
+    color = "white",
+    linewidth = 0.25
+  ) +
+  geom_vline(
+    xintercept = mean(social_media$mental_health, na.rm = TRUE),
+    linetype = "dashed",
+    color = "darkblue"
+  ) +
+  scale_x_continuous(breaks = 1:10) +
+  labs(
+    title = "Self-Reported Mental Health Score Distribution",
+    subtitle = "Dashed line indicates sample mean",
+    x = "Mental Health Score",
+    y = "Count"
+  ) +
+  theme_minimal()
 ```
 
 The result that best establishes the rest of our story is the lack of overall explanatory power across the full baseline model (R2=0.0138, Adjusted R2=-0.0043, F36,1963=0.7614, p=0.846). Together, all 36 predictor terms explain only 1.38% of the total variance in self-reported mental health scores, and the negative adjusted R2 indicates that adding these variables does not improve fit beyond random noise.
@@ -53,71 +71,114 @@ A major limitation of this baseline model is over-parameterization and individua
 
 ## A new direction with AI
 
-The Need Revealed by Preliminary Course-Based Work:
-Our preliminary course-based OLS regression (lm()) treated self_reported_mental_health_score as an unbounded continuous variable with normally distributed errors, yielding virtually no explanatory power (R2=0.0138, Adjusted R2=-0.0043, F36,1963=0.7614, p=0.846). Furthermore, residual diagnostics revealed that an unbounded linear model ignores the discrete, bounded nature of a 1-to-10 survey rating and assumes equal psychological spacing between every consecutive point on the scale.
-
-With AI support, we extended our modeling framework to an untaught comparator better suited to Likert-style survey outcomes: a Cumulative Link Model (CLM) with a logit link (proportional odds logistic regression), fit via the ordinal package in R.
-
-Instead of predicting a continuous average score, this model estimates the cumulative log-odds of a user reporting a mental health score at or below threshold j while respecting the exact boundaries and ordering of the 1–10 scale. This directly strengthens our research question by ensuring that any null or significant findings are not artifacts of a misspecified continuous likelihood.
-
+Course-based OLS treated `mental_health` as unbounded continuous with normal errors ($R^2 = 0.0138$, adj. $R^2 = -0.0043$, $F_{36, 1963} = 0.7614$, $p = 0.846$), ignoring the $1\text{–}10$ scale. With AI support, we fit an ordinal logit model ($\text{LR} = 27.89$, $\text{df} = 36$, $p = 0.8311$, $\text{AIC} = 17,090.89$) across 88 decimal levels (87 thresholds, 123 parameters) and compared $\text{AIC}$ against OLS ($7,959.47$) and null CLM ($17,046.80$) before retaining OLS.
 
 ```{r}
-# Implement the verified extension or show its most useful result.
-# 1. Load data, prepare ordered factor, and fit OLS + CLM models
-social_media <- read.csv("../social_media_user_behavior.csv") %>%
-  dplyr::select(
-    self_reported_mental_health_score, 
-    sleep_disruption, 
-    notification_frequency, 
-    daily_usage_hours, 
-    primary_platform, 
-    profession, 
-    country, 
-    gender, 
-    age
-  ) %>%
-  rename(mental_health = self_reported_mental_health_score) %>%
-  mutate(
-    mental_health_ord = ordered(mental_health),
-    across(where(is.character), as.factor)
-  )
+library(ordinal)
 
-# Core course-based OLS model (excluding the ordered factor column)
-fitted_social <- lm(mental_health ~ . - mental_health_ord, data = social_media)
-
-# Cumulative Link Model (full and intercept-only null)
-base_clm <- clm(mental_health_ord ~ . - mental_health, data = social_media, link = "logit")
+social_media$mental_health_ord <- factor(social_media$mental_health, ordered = TRUE)
 null_clm <- clm(mental_health_ord ~ 1, data = social_media, link = "logit")
+base_clm <- clm(mental_health_ord ~ sleep_disruption + notification_frequency +
+                  daily_usage_hours + primary_platform + profession +
+                  country + gender + age,
+                data = social_media, link = "logit")
 
-# 2. Check response granularity and compare models
-length(unique(social_media$mental_health))
-head(sort(unique(social_media$mental_health)), 15)
-
-summary(base_clm)
 anova(null_clm, base_clm)
 AIC(fitted_social, base_clm)
 
 ```
 
-Fitting the full CLM across all 36 predictor terms produced a global Likelihood Ratio Test statistic of LR = 27.89 (df = 36, p = 0.8311) and an AIC of 17,090.89, compared to an AIC of 7,959.47 (df = 38) for the course-based OLS model and 17,046.80 (df = 87) for the intercept-only null CLM. Substantively, the CLM confirms our core OLS takeaway: all demographic and usage predictors remain jointly non-significant (p = 0.8311), demonstrating that the lack of explanatory signal is genuine rather than an artifact of linear model misspecification.
-Evaluating the untaught comparator head-to-head against the core course-based model revealed an important structural insight: although the scale spans 1 to 10, the dataset records mental_health to one decimal place across 88 distinct values, forcing the CLM to estimate 87 separate threshold parameters (j) alongside the 36 slope parameters (123 total parameters). While the CLM respects the bounded nature of the response, this extreme over-parameterization causes a substantially worse AIC (17,090.89 vs. 7,959.47) without improving explanatory power. Therefore, we retain our more parsimonious course-based OLS framework (fitted_social) for downstream cross-validation and interaction testing.
-
 Details are in the [AI-use record](ai-use.qmd).
+
+#### AI Verification (Using Different AI to run Audits):
+
+- **Audit 1:** Across $N = 2,000$ and 88 bins (median $23$, range $1\text{–}53$), 16 bins have $\le 5$ rows (min $1$), driving 87 thresholds and `cond.H = 3.7e+06`. Cross-model AIC mixes normal and 88-category likelihoods; within `clm()`, `anova(null_clm, base_clm)` ($\text{LR} = 27.89$, $p = 0.8311$, AIC $17,047$ to $17,091$) is valid.
+
+<!-- -->
+
+- **Audit 2:** OLS predictions stay in $[1, 10]$ ($5.44\text{–}6.80$) and align with CLM expected scores across the $2000 \times 88$ grid ($r = 0.9766$, max diff $0.1536$).
+
+```{r}
+# Audit 1
+counts <- table(social_media$mental_health)
+summary(as.numeric(counts))
+sum(counts <= 5)
+anova(null_clm, base_clm)
+
+# Audit 2
+ols_pred <- predict(fitted_social)
+range(ols_pred)
+
+y_levels <- levels(base_clm$model[[1]])
+y_vals   <- as.numeric(y_levels)
+n_obs    <- nrow(social_media)
+k_lev    <- length(y_levels)
+
+grid_df <- social_media[rep(seq_len(n_obs), each = k_lev), , drop = FALSE]
+grid_df$mental_health_ord <- factor(rep(y_levels, times = n_obs),
+                                    levels = y_levels,
+                                    ordered = TRUE)
+
+probs_mat <- matrix(predict(base_clm, newdata = grid_df, type = "prob")$fit,
+                    nrow = n_obs, ncol = k_lev, byrow = TRUE)
+clm_pred  <- as.vector(probs_mat %*% y_vals)
+
+cc <- complete.cases(model.frame(fitted_social))
+cor(ols_pred[cc], clm_pred[cc])
+max(abs(ols_pred[cc] - clm_pred[cc]))
+```
+
+#### Updated AI Extension:
+
+Because OLS (`fitted_social`) showed no signal ($R^2 = 0.0138$, $p = 0.846$), we tested a logit CLM across 88 decimal levels. Predictors remained jointly non-significant within the CLM family ($\text{LR} = 27.89$, $\text{df} = 36$, $p = 0.8311$; AIC $17,047$ to $17,091$). Given 16 sparse bins ($\le 5$ rows), 87 thresholds (123 parameters, `cond.H = 3.7e+06`), bounded OLS predictions ($5.44\text{–}6.80$), and high expected-score agreement ($r = 0.9766$, max diff $0.1536$), we retain OLS.
+
+```{r}
+y_counts <- table(social_media$mental_health)
+n_sparse_bins <- sum(y_counts <= 5)
+
+social_media$mental_health_ord <- factor(social_media$mental_health, ordered = TRUE)
+null_clm <- clm(mental_health_ord ~ 1, data = social_media, link = "logit")
+base_clm <- clm(mental_health_ord ~ sleep_disruption + notification_frequency +
+                  daily_usage_hours + primary_platform + profession +
+                  country + gender + age,
+                data = social_media, link = "logit")
+anova(null_clm, base_clm)
+
+ols_pred <- predict(fitted_social)
+y_levels <- levels(base_clm$model[[1]])
+y_vals   <- as.numeric(y_levels)
+n_obs    <- nrow(social_media)
+k_lev    <- length(y_levels)
+
+grid_df <- social_media[rep(seq_len(n_obs), each = k_lev), , drop = FALSE]
+grid_df$mental_health_ord <- factor(rep(y_levels, times = n_obs),
+                                    levels = y_levels,
+                                    ordered = TRUE)
+
+probs_mat <- matrix(predict(base_clm, newdata = grid_df, type = "prob")$fit,
+                    nrow = n_obs, ncol = k_lev, byrow = TRUE)
+clm_pred  <- as.vector(probs_mat %*% y_vals)
+
+cc <- complete.cases(model.frame(fitted_social))
+range(ols_pred)
+cor(ols_pred[cc], clm_pred[cc])
+max(abs(ols_pred[cc] - clm_pred[cc]))
+```
 
 ## Going beyond the baseline
 
 **Use two STAT 330 method families. Give each part a descriptive heading that states the question or finding, not an assignment label. Explain why you chose each method, how you checked it, and what it adds to the answer.**
 
-###  Does cross validation show meaningful differences in RMSE for our social media dataset?
+### Does cross validation show meaningful differences in RMSE for our social media dataset?
 
-We decided to use 5-fold cross-validation to test for differences in RMSE. Cross validation allows us to see and estimate how well a model predicts data. 
+We decided to use 5-fold cross-validation to test for differences in RMSE. Cross validation allows us to see and estimate how well a model predicts data.
 
 ```{r}
 # Analysis code for this part.
 set.seed(330)
 
 new_social <- social_media %>%
- select(-mental_health_ord) %>%
+ dplyr::select(-mental_health_ord) %>%
  mutate(across(where(is.character), factor))
 
 folds <- vfold_cv(new_social, v = 5, repeats = 20)
@@ -172,7 +233,7 @@ Cross-validation shows no meaningful gain for rmse-all(1.77) over baselilne_mean
 
 ### Is there a significant difference between the full and reduced models?
 
-In addition to using cross-validation to evaluate our model's predictive performance, we examined whether including interaction terms significantly improved the model. We compared a full model containing interaction terms with a reduced model containing only the main effects. Using a partial F-test, we tested whether the interaction terms collectively provided a significant improvement in explaining variation in mental health scores. 
+In addition to using cross-validation to evaluate our model's predictive performance, we examined whether including interaction terms significantly improved the model. We compared a full model containing interaction terms with a reduced model containing only the main effects. Using a partial F-test, we tested whether the interaction terms collectively provided a significant improvement in explaining variation in mental health scores.
 
 ```{r}
 # Analysis code for this part
@@ -188,11 +249,11 @@ full_mod <- lm(mental_health ~ age + gender + country + profession + daily_usage
 anova(reduced_mod, full_mod)
 ```
 
-Our partial-F test resulted in a p-value >.05, so we would conclude that adding interactions does not significantly improve the model.
+Our partial-F test resulted in a p-value \>.05, so we would conclude that adding interactions does not significantly improve the model.
 
 ## What this means
 
-After running our model and various tests we saw that the factors we tested and thought had an impact on mental health actually do not. We found insufficient statistical evidence that the demographic characteristics and social media habits included in our models were associated with mental health scores. Social media activity shows no practical association with mental health score. We thought that social media would have a larger impact on mental health score, especially considering the stigma there is with social media. There could be practical importance in this conclusion because it can change the way that social media is thought about in terms of mental health. There were limitations in this model with the number of categorical variables. We could not run all the tests we had hoped too since our model was large with mostly categorical variables. One sensible next step would be to design a study with less categorical variables by having these placed a numerical scale or having the different predictors that are more quantitative. 
+After running our model and various tests we saw that the factors we tested and thought had an impact on mental health actually do not. We found insufficient statistical evidence that the demographic characteristics and social media habits included in our models were associated with mental health scores. Social media activity shows no practical association with mental health score. We thought that social media would have a larger impact on mental health score, especially considering the stigma there is with social media. There could be practical importance in this conclusion because it can change the way that social media is thought about in terms of mental health. There were limitations in this model with the number of categorical variables. We could not run all the tests we had hoped too since our model was large with mostly categorical variables. One sensible next step would be to design a study with less categorical variables by having these placed a numerical scale or having the different predictors that are more quantitative.
 
 ## Data and code
 
